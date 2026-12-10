@@ -7,7 +7,7 @@
   Categories: web · client · ai · security · chat · fun · tools
   To hide a repo, add it to HIDDEN_REPOS.
 */
-window.HIDDEN_REPOS = ["hadhihavath"];
+window.HIDDEN_REPOS = ["hadhihavath", "portfolio"];
 
 window.REPO_NOTES = [
   ["salonbook",           "SalonBook",            "web",      "Salon appointment booking and management app.",                                                   "TypeScript", "2026-12-02", false],
