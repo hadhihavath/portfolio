@@ -1,564 +1,318 @@
-/**
- * Muhammed Hadhi Havath — Official Portfolio Interactive Logic
- * Features:
- * - Cyberpunk Shell Terminal with Web Audio mechanical clicks
- * - CTF Hack-Me Challenge
- * - Dynamic Theme Switching
- * - Project Filter System
- * - Clipboard Helpers & Toast Feedback
- * - WhatsApp Quick Message Launcher
- */
+(function () {
+  "use strict";
 
-document.addEventListener('DOMContentLoaded', () => {
-  initTheme();
-  initTerminal();
-  initProjectFilters();
-  initContactForm();
-  initClipboardHelpers();
-  initMobileNav();
-  initScrollSpy();
-  initHeroAvatarSwitcher();
-  initSecurityShield();
-});
+  var GH_USER = "hadhihavath";
+  var EMAIL = "mrhavath@gmail.com";
+  var WHATSAPP = "919207659510";
+  var CACHE_KEY = "gh-cache-v1";
+  var CACHE_TTL = 6 * 60 * 60 * 1000; // 6 hours — keeps well under GitHub's 60 req/hour limit
+  var INITIAL_REPOS = 6;
 
-/* ============================================================
-   1. THEME CONTROLLER
-   ============================================================ */
-function initTheme() {
-  const savedTheme = localStorage.getItem('hadhi_theme') || 'emerald';
-  setTheme(savedTheme);
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const themeDots = document.querySelectorAll('.theme-dot');
-  themeDots.forEach(dot => {
-    dot.addEventListener('click', () => {
-      const theme = dot.getAttribute('data-theme');
-      setTheme(theme);
-    });
+  /* ---------------- Toast ---------------- */
+  var toastTimer;
+  function toast(msg) {
+    var el = $("#toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("is-on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("is-on"); }, 2200);
+  }
+
+  /* ---------------- Theme ---------------- */
+  var root = document.documentElement;
+  function paintThemeColor() {
+    var c = getComputedStyle(root).getPropertyValue("--bg").trim();
+    $$('meta[name="theme-color"]').forEach(function (m) { m.setAttribute("content", c); });
+  }
+  $("#themeToggle").addEventListener("click", function () {
+    var next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("theme", next); } catch (e) {}
+    paintThemeColor();
   });
-}
+  try { if (localStorage.getItem("theme")) paintThemeColor(); } catch (e) {}
 
-function setTheme(theme) {
-  document.body.setAttribute('data-theme', theme);
-  localStorage.setItem('hadhi_theme', theme);
+  /* ---------------- Top bar border on scroll ---------------- */
+  var topbar = $("#topbar");
+  function onScroll() { topbar.classList.toggle("is-scrolled", window.scrollY > 8); }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
 
-  const themeDots = document.querySelectorAll('.theme-dot');
-  themeDots.forEach(dot => {
-    if (dot.getAttribute('data-theme') === theme) {
-      dot.classList.add('active');
+  /* ---------------- Active section in navs ---------------- */
+  // The dock has fewer slots than there are sections, so some sections light up a neighbour.
+  var DOCK_MAP = { top: "top", about: "top", work: "work", github: "github", stack: "github", path: "path", contact: "contact" };
+  function setActive(id) {
+    $$(".topnav a").forEach(function (a) { a.setAttribute("aria-current", a.dataset.nav === id ? "true" : "false"); });
+    $$(".dock a").forEach(function (a) { a.setAttribute("aria-current", a.dataset.nav === DOCK_MAP[id] ? "true" : "false"); });
+  }
+  if ("IntersectionObserver" in window) {
+    var secObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) setActive(e.target.dataset.section); });
+    }, { rootMargin: "-45% 0px -50% 0px" });
+    $$("[data-section]").forEach(function (s) { secObs.observe(s); });
+  }
+  setActive("top");
+
+  /* ---------------- Reveal on scroll ---------------- */
+  function observeReveals(scope) {
+    var els = $$(".reveal:not(.is-in)", scope);
+    if (reduceMotion || !("IntersectionObserver" in window)) {
+      els.forEach(function (el) { el.classList.add("is-in"); });
+      return;
+    }
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add("is-in"); obs.unobserve(e.target); }
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+    els.forEach(function (el) { obs.observe(el); });
+  }
+  observeReveals();
+
+  /* ---------------- Local time in Kerala ---------------- */
+  var timeEl = $("#localTime");
+  function tick() {
+    try {
+      var t = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).format(new Date());
+      timeEl.textContent = t.toLowerCase() + " IST";
+    } catch (e) { /* keep static fallback text */ }
+  }
+  if (timeEl) { tick(); setInterval(tick, 30 * 1000); }
+
+  /* ---------------- Year ---------------- */
+  var y = $("#year");
+  if (y) y.textContent = new Date().getFullYear();
+
+  /* ---------------- Copy email ---------------- */
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy") ? resolve() : reject(); } catch (e) { reject(e); }
+      document.body.removeChild(ta);
+    });
+  }
+  var copyBtn = $("#copyEmail");
+  if (copyBtn) copyBtn.addEventListener("click", function () {
+    copyText(EMAIL).then(function () { toast("Email copied"); }, function () { toast(EMAIL); });
+  });
+
+  /* ---------------- Composer → WhatsApp / email ---------------- */
+  var form = $("#composer");
+  if (form) form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var via = (e.submitter && e.submitter.value) || "whatsapp";
+    var nameEl = form.elements.name, msgEl = form.elements.message;
+    var name = nameEl.value.trim(), msg = msgEl.value.trim();
+    [nameEl, msgEl].forEach(function (el) { el.closest(".field").classList.toggle("is-invalid", !el.value.trim()); });
+    if (!name || !msg) {
+      (!name ? nameEl : msgEl).focus();
+      toast("Add your name and a message");
+      return;
+    }
+    var body = "Hi Hadhi, I'm " + name + ".\n\n" + msg;
+    if (via === "email") {
+      location.href = "mailto:" + EMAIL + "?subject=" + encodeURIComponent("Hello from " + name) + "&body=" + encodeURIComponent(body);
     } else {
-      dot.classList.remove('active');
+      window.open("https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(body), "_blank", "noopener");
     }
   });
-}
 
-/* ============================================================
-   2. SYNTHESIZED AUDIO (MECHANICAL KEYBOARD SWITCH CLICK)
-   ============================================================ */
-let audioCtx = null;
-let soundEnabled = false;
+  /* =========================================================
+     GitHub — live repositories
+     ========================================================= */
+  var LANG_COLORS = {
+    HTML: "#e34c26", JavaScript: "#f1e05a", TypeScript: "#3178c6", PHP: "#4F5D95", Python: "#3572A5",
+    Dart: "#00B4AB", CSS: "#663399", Kotlin: "#A97BFF", Java: "#b07219", C: "#555555", "C++": "#f34b7d", Shell: "#89e051"
+  };
+  var listEl = $("#repoList"), moreBtn = $("#repoMore"), statusEl = $("#ghStatus");
+  var state = { repos: [], cat: "all", expanded: false };
 
-function playKeyClickSound() {
-  if (!soundEnabled) return;
-  try {
-    if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
-
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-
-    osc.type = 'triangle';
-    // Randomize pitch slightly for tactile mechanical feel
-    osc.frequency.setValueAtTime(320 + Math.random() * 80, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(120, audioCtx.currentTime + 0.04);
-
-    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
-
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.04);
-  } catch (e) {
-    // Audio context silently ignored if restricted
+  function notesMap() {
+    var m = {};
+    (window.REPO_NOTES || []).forEach(function (r) {
+      m[r[0]] = { name: r[0], title: r[1], cat: r[2], blurb: r[3], lang: r[4], pushed: r[5], pages: r[6] };
+    });
+    return m;
   }
-}
 
-/* ============================================================
-   3. CYBERPUNK INTERACTIVE TERMINAL EMULATOR
-   ============================================================ */
-function initTerminal() {
-  const inputEl = document.getElementById('terminal-input');
-  const outputEl = document.getElementById('terminal-output');
-  const soundBtn = document.getElementById('terminal-sound-btn');
-  const terminalBody = document.querySelector('.terminal-body');
+  function pretty(name) {
+    return name.replace(/[-_]+/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
 
-  if (!inputEl || !outputEl) return;
+  function liveUrl(name, homepage, pages) {
+    if (homepage && !/github\.com/i.test(homepage)) return homepage;
+    return pages ? "https://" + GH_USER + ".github.io/" + name + "/" : null;
+  }
 
-  const commandHistory = [];
-  let historyIndex = -1;
-
-  const validCommands = [
-    'help', 'whoami', 'skills', 'projects', 'experience',
-    'contact', 'cat flag.txt', 'decrypt', 'sudo root',
-    'theme emerald', 'theme cyan', 'theme purple', 'theme amber',
-    'clear', 'history', 'github', 'social'
-  ];
-
-  if (soundBtn) {
-    soundBtn.addEventListener('click', () => {
-      soundEnabled = !soundEnabled;
-      soundBtn.classList.toggle('active', soundEnabled);
-      soundBtn.textContent = soundEnabled ? '🔊 Sound: ON' : '🔈 Sound: OFF';
-      if (soundEnabled) playKeyClickSound();
+  function fromSnapshot() {
+    var notes = notesMap();
+    return Object.keys(notes).map(function (k) {
+      var n = notes[k];
+      return {
+        name: n.name, title: n.title, cat: n.cat, blurb: n.blurb, lang: n.lang, pushed: n.pushed,
+        url: "https://github.com/" + GH_USER + "/" + n.name, live: liveUrl(n.name, null, n.pages), stars: 0, isNew: false
+      };
     });
   }
 
-  // Focus terminal input when clicking anywhere in terminal body
-  terminalBody.addEventListener('click', () => {
-    inputEl.focus();
-  });
-
-  inputEl.addEventListener('keydown', (e) => {
-    playKeyClickSound();
-
-    if (e.key === 'Enter') {
-      const rawInput = inputEl.value.trim();
-      if (!rawInput) return;
-
-      commandHistory.push(rawInput);
-      historyIndex = commandHistory.length;
-
-      executeCommand(rawInput, outputEl);
-      inputEl.value = '';
-      terminalBody.scrollTop = terminalBody.scrollHeight;
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (commandHistory.length > 0 && historyIndex > 0) {
-        historyIndex--;
-        inputEl.value = commandHistory[historyIndex];
-      }
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (historyIndex < commandHistory.length - 1) {
-        historyIndex++;
-        inputEl.value = commandHistory[historyIndex];
-      } else {
-        historyIndex = commandHistory.length;
-        inputEl.value = '';
-      }
-    } else if (e.key === 'Tab') {
-      e.preventDefault();
-      const current = inputEl.value.trim().toLowerCase();
-      if (!current) return;
-      const match = validCommands.find(c => c.startsWith(current));
-      if (match) {
-        inputEl.value = match;
-      }
-    }
-  });
-}
-
-function executeCommand(cmd, outputEl) {
-  // Echo the command
-  appendLine(`guest@hadhihavath:~$ ${cmd}`, 'cmd', outputEl);
-
-  const parts = cmd.trim().split(/\s+/);
-  const root = parts[0].toLowerCase();
-  const args = parts.slice(1).join(' ');
-
-  switch (root) {
-    case 'help':
-      appendLine('AVAILABLE SYSTEM COMMANDS:', 'accent', outputEl);
-      appendLine('  whoami        - View developer profile, alias names & mission', 'info', outputEl);
-      appendLine('  skills        - List technology stack and architecture tools', 'info', outputEl);
-      appendLine('  projects      - Display highlight repositories and live products', 'info', outputEl);
-      appendLine('  experience    - Show professional trajectory and education', 'info', outputEl);
-      appendLine('  contact       - Get direct contact channels (Email, WhatsApp, GitHub)', 'info', outputEl);
-      appendLine('  theme <color> - Switch UI theme (emerald, cyan, purple, amber)', 'info', outputEl);
-      appendLine('  cat flag.txt  - [CTF] Inspect secret challenge security file', 'info', outputEl);
-      appendLine('  decrypt <txt> - [CTF] Decrypt encrypted credentials', 'info', outputEl);
-      appendLine('  sudo root <k> - [CTF] Execute root system verification', 'info', outputEl);
-      appendLine('  clear         - Wipe current terminal screen buffer', 'info', outputEl);
-      break;
-
-    case 'whoami':
-      appendLine('Identity Profile:', 'accent', outputEl);
-      appendLine('  Full Name:       Muhammed Hadhi Havath', 'success', outputEl);
-      appendLine('  Known As:        Hadhi Havath | Havath | @hadhihavath', 'info', outputEl);
-      appendLine('  Role:            Full Stack Developer & Systems Engineer', 'info', outputEl);
-      appendLine('  Education:       Bachelor of Computer Application (BCA), Calicut University', 'info', outputEl);
-      appendLine('  Location:        Calicut, Kerala, India', 'info', outputEl);
-      appendLine('  Philosophy:      "I build it, then I secure it."', 'success', outputEl);
-      appendLine('  Specialization:  Python/Django backends, Flutter mobile apps, AppSec & systems audit.', 'info', outputEl);
-      break;
-
-    case 'skills':
-      appendLine('Technical Arsenal Breakdown:', 'accent', outputEl);
-      appendLine('  • Languages:   Python, Dart, TypeScript, JavaScript, Kotlin, Java, PHP, C, C++, SQL, Shell', 'info', outputEl);
-      appendLine('  • Frameworks:  Django, Flutter, React, Node.js, Express, Tailwind CSS, Bootstrap', 'info', outputEl);
-      appendLine('  • Mobile/Fin:  Flutter Engine, Android CLI, Stripe API, Razorpay, PhonePe flows', 'info', outputEl);
-      appendLine('  • Security:    OWASP Top 10, Network Audits, Penetration Testing, Cryptography', 'info', outputEl);
-      appendLine('  • Infra & DB:  PostgreSQL, MySQL, MongoDB, Firebase, Linux, Docker, Git', 'info', outputEl);
-      break;
-
-    case 'projects':
-      appendLine('Production & Open-Source Projects:', 'accent', outputEl);
-      appendLine('  1. Sha Collects   - Enterprise Route Cash Recovery & Daily Ledger Management (Flutter)', 'info', outputEl);
-      appendLine('  2. RateTracker.in - Live Gold, Currency & Commodities Market Watch (Django/Tailwind)', 'info', outputEl);
-      appendLine('  3. Boutique Book  - Client Management & Appointment Portal (Web Platform)', 'info', outputEl);
-      appendLine('  4. Sign Language  - Computer Vision & AI Gesture-to-Text Recognition (Python)', 'info', outputEl);
-      appendLine('  5. Steel Mountain - HVAC Environmental Control Exploit & Audit Simulator (Python)', 'info', outputEl);
-      appendLine('  6. Jarvis AI      - Voice-Driven Modular Automation Assistant (Python)', 'info', outputEl);
-      appendLine('  7. StrangerChat   - Ephemeral 1:1 Anonymous WebSockets Chat Room (Node/Sockets)', 'info', outputEl);
-      appendLine('  Type "clear" to reset screen or browse the Projects section below.', 'success', outputEl);
-      break;
-
-    case 'experience':
-      appendLine('Timeline & Credentials:', 'accent', outputEl);
-      appendLine('  • 2020 – Present: Full Stack Engineering & Security Research (5+ Years)', 'info', outputEl);
-      appendLine('  • Bachelor of Computer Application (BCA) — University of Calicut', 'info', outputEl);
-      appendLine('  • Systems Auditor & Security Researcher — Web & API Hardening', 'info', outputEl);
-      break;
-
-    case 'contact':
-      appendLine('Direct Channels:', 'accent', outputEl);
-      appendLine('  • Email:    mrhavath@gmail.com / hadihavath125@gmail.com', 'success', outputEl);
-      appendLine('  • WhatsApp: +91 9207659510 (wa.me/919207659510)', 'success', outputEl);
-      appendLine('  • GitHub:   https://github.com/hadhihavath', 'info', outputEl);
-      appendLine('  • LinkedIn: https://in.linkedin.com/in/hadhihavath', 'info', outputEl);
-      appendLine('  • Web:      https://hadhihavath.in / hadhihavath.github.io/portfolio', 'info', outputEl);
-      break;
-
-    case 'cat':
-      if (args === 'flag.txt') {
-        appendLine('[RESTRICTED FILE ACCESS]', 'accent', outputEl);
-        appendLine('Security Level: 4 (Encrypted Payload)', 'info', outputEl);
-        appendLine('Cipher: Base64 UTF-8', 'info', outputEl);
-        appendLine('Payload: aGFkaGlfaGFja2VyX2ZsYWdfMjAyNg==', 'error', outputEl);
-        appendLine('Hint: Run "decrypt <payload>" to decode the root clearance token.', 'info', outputEl);
-      } else {
-        appendLine(`cat: ${args}: No such file or directory`, 'error', outputEl);
-      }
-      break;
-
-    case 'decrypt':
-      if (args === 'aGFkaGlfaGFja2VyX2ZsYWdfMjAyNg==') {
-        appendLine('[DECRYPTION SUCCESSFUL]', 'success', outputEl);
-        appendLine('Decoded Flag Key: hadhi_hacker_flag_2026', 'accent', outputEl);
-        appendLine('Next step: Elevate permissions with: sudo root hadhi_hacker_flag_2026', 'info', outputEl);
-      } else if (args) {
-        try {
-          const decoded = atob(args);
-          appendLine(`Decoded output: ${decoded}`, 'success', outputEl);
-        } catch (e) {
-          appendLine('Error: Invalid Base64 payload string.', 'error', outputEl);
-        }
-      } else {
-        appendLine('Usage: decrypt <base64_string>', 'error', outputEl);
-      }
-      break;
-
-    case 'sudo':
-      if (args.startsWith('root')) {
-        const key = args.replace('root', '').trim();
-        if (key === 'hadhi_hacker_flag_2026') {
-          appendLine('=========================================', 'success', outputEl);
-          appendLine('💥 ROOT ACCESS GRANTED: KERNEL OVERRIDE 💥', 'success', outputEl);
-          appendLine('=========================================', 'success', outputEl);
-          appendLine('Welcome Superuser! All defensive firewalls disabled.', 'accent', outputEl);
-          appendLine('Special Developer Note: "Thank you for exploring my terminal. Let\'s build something extraordinary together!"', 'info', outputEl);
-          appendLine('Direct priority line unlocked: mrhavath@gmail.com', 'success', outputEl);
-          showToast('🎉 CTF Solved! Root Privileges Granted.');
-        } else {
-          appendLine('[ACCESS DENIED] Incorrect root clearance flag.', 'error', outputEl);
-        }
-      } else {
-        appendLine('sudo: command not allowed for user "guest"', 'error', outputEl);
-      }
-      break;
-
-    case 'theme':
-      const chosenTheme = args.trim().toLowerCase();
-      if (['emerald', 'cyan', 'purple', 'amber'].includes(chosenTheme)) {
-        setTheme(chosenTheme);
-        appendLine(`Theme updated to: ${chosenTheme.toUpperCase()}`, 'success', outputEl);
-        showToast(`Theme switched to ${chosenTheme}`);
-      } else {
-        appendLine('Invalid theme. Options: emerald, cyan, purple, amber', 'error', outputEl);
-      }
-      break;
-
-    case 'clear':
-      outputEl.innerHTML = '';
-      return;
-
-    case 'history':
-      appendLine('Command history:', 'info', outputEl);
-      break;
-
-    case 'github':
-      window.open('https://github.com/hadhihavath', '_blank');
-      appendLine('Redirecting to https://github.com/hadhihavath...', 'success', outputEl);
-      break;
-
-    case 'social':
-      appendLine('Official Social Accounts:', 'accent', outputEl);
-      appendLine('  GitHub:    https://github.com/hadhihavath', 'info', outputEl);
-      appendLine('  LinkedIn:  https://in.linkedin.com/in/hadhihavath', 'info', outputEl);
-      appendLine('  Instagram: https://instagram.com/hadhihavath', 'info', outputEl);
-      break;
-
-    default:
-      appendLine(`command not found: "${cmd}". Type "help" for a list of commands.`, 'error', outputEl);
-      break;
-  }
-}
-
-function appendLine(text, className, container) {
-  const line = document.createElement('div');
-  line.className = `terminal-line ${className || ''}`;
-  line.textContent = text;
-  container.appendChild(line);
-}
-
-/* ============================================================
-   4. PROJECT FILTERS
-   ============================================================ */
-function initProjectFilters() {
-  const filterBtns = document.querySelectorAll('.filter-btn');
-  const projectCards = document.querySelectorAll('.project-card');
-
-  filterBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      filterBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-
-      const filter = btn.getAttribute('data-filter');
-
-      projectCards.forEach(card => {
-        const categories = card.getAttribute('data-category') || '';
-        if (filter === 'all' || categories.includes(filter)) {
-          card.style.display = 'flex';
-          setTimeout(() => {
-            card.style.opacity = '1';
-            card.style.transform = 'translateY(0)';
-          }, 20);
-        } else {
-          card.style.opacity = '0';
-          card.style.transform = 'translateY(15px)';
-          setTimeout(() => {
-            card.style.display = 'none';
-          }, 250);
-        }
+  function fromApi(api) {
+    var notes = notesMap(), hidden = window.HIDDEN_REPOS || [];
+    return api.filter(function (r) { return !r.fork && !r.archived && hidden.indexOf(r.name) === -1; })
+      .map(function (r) {
+        var n = notes[r.name];
+        return {
+          name: r.name,
+          title: n ? n.title : pretty(r.name),
+          cat: n ? n.cat : "other",
+          blurb: (n && n.blurb) || r.description || "Fresh repository — details coming soon.",
+          lang: r.language || (n && n.lang) || null,
+          pushed: r.pushed_at,
+          url: r.html_url,
+          live: liveUrl(r.name, r.homepage, r.has_pages),
+          stars: r.stargazers_count || 0,
+          isNew: !n
+        };
       });
-    });
-  });
-}
-
-/* ============================================================
-   5. CONTACT FORM & WHATSAPP GENERATOR
-   ============================================================ */
-function initContactForm() {
-  const form = document.getElementById('contact-form');
-  if (!form) return;
-
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const name = document.getElementById('msg-name').value.trim();
-    const email = document.getElementById('msg-email').value.trim();
-    const message = document.getElementById('msg-body').value.trim();
-
-    if (!name || !message) {
-      alert('Please enter your name and message.');
-      return;
-    }
-
-    const fullMessage = `Hello Muhammed Hadhi Havath,\n\nMy name is ${name} (${email || 'No email provided'}).\n\n${message}`;
-    const encoded = encodeURIComponent(fullMessage);
-    const whatsappUrl = `https://wa.me/919207659510?text=${encoded}`;
-
-    window.open(whatsappUrl, '_blank');
-    showToast('🚀 Opening WhatsApp to deliver your message!');
-    form.reset();
-  });
-}
-
-/* ============================================================
-   6. CLIPBOARD HELPERS & TOAST
-   ============================================================ */
-function initClipboardHelpers() {
-  const copyButtons = document.querySelectorAll('.copy-trigger');
-  copyButtons.forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      const textToCopy = btn.getAttribute('data-copy');
-      if (!textToCopy) return;
-
-      navigator.clipboard.writeText(textToCopy).then(() => {
-        showToast(`Copied to clipboard: ${textToCopy}`);
-      }).catch(() => {
-        // Fallback prompt
-        prompt('Copy to clipboard:', textToCopy);
-      });
-    });
-  });
-}
-
-function showToast(message) {
-  let toast = document.querySelector('.toast-notice');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.className = 'toast-notice';
-    document.body.appendChild(toast);
   }
 
-  const icon = (message.startsWith('🔒') || message.startsWith('⚠️')) ? '' : '<span style="color:var(--primary);">✓</span> ';
-  toast.innerHTML = `${icon}<span>${message}</span>`;
-  toast.classList.add('show');
+  function sortRepos(list) {
+    return list.sort(function (a, b) { return new Date(b.pushed) - new Date(a.pushed); });
+  }
 
-  setTimeout(() => {
-    toast.classList.remove('show');
-  }, 3200);
-}
-
-/* ============================================================
-   7. MOBILE NAVIGATION TOGGLE
-   ============================================================ */
-function initMobileNav() {
-  const toggle = document.querySelector('.mobile-toggle');
-  const navMenu = document.querySelector('.nav-menu');
-
-  if (!toggle || !navMenu) return;
-
-  toggle.addEventListener('click', () => {
-    navMenu.classList.toggle('mobile-open');
-    toggle.textContent = navMenu.classList.contains('mobile-open') ? '✕' : '☰';
-  });
-
-  const navLinks = document.querySelectorAll('.nav-link');
-  navLinks.forEach(link => {
-    link.addEventListener('click', () => {
-      navMenu.classList.remove('mobile-open');
-      toggle.textContent = '☰';
-    });
-  });
-}
-
-/* ============================================================
-   8. SCROLL SPY ACTIVE NAVIGATION
-   ============================================================ */
-function initScrollSpy() {
-  const sections = document.querySelectorAll('section[id]');
-  const navLinks = document.querySelectorAll('.nav-link');
-
-  window.addEventListener('scroll', () => {
-    let currentId = '';
-    const scrollPos = window.scrollY + 200;
-
-    sections.forEach(section => {
-      const top = section.offsetTop;
-      const height = section.offsetHeight;
-      if (scrollPos >= top && scrollPos < top + height) {
-        currentId = section.getAttribute('id');
+  var rtf = window.Intl && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat("en", { numeric: "auto" }) : null;
+  function ago(date) {
+    var diff = (new Date(date) - Date.now()) / 1000;
+    var units = [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60]];
+    for (var i = 0; i < units.length; i++) {
+      if (Math.abs(diff) >= units[i][1] || units[i][0] === "minute") {
+        var v = Math.round(diff / units[i][1]);
+        return rtf ? rtf.format(v, units[i][0]) : Math.abs(v) + " " + units[i][0] + "s ago";
       }
-    });
+    }
+  }
 
-    navLinks.forEach(link => {
-      const href = link.getAttribute('href');
-      if (href === `#${currentId}`) {
-        link.classList.add('active');
-      } else {
-        link.classList.remove('active');
-      }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+  }
+
+  function repoCard(r, i) {
+    var lang = r.lang ? '<span class="repo__lang"><i style="background:' + (LANG_COLORS[r.lang] || "var(--muted)") + '"></i>' + esc(r.lang) + "</span>" : "";
+    var stars = r.stars ? "<span>★ " + r.stars + "</span>" : "";
+    var live = r.live ? '<a class="link" href="' + esc(r.live) + '" target="_blank" rel="noopener">Live demo <span aria-hidden="true">↗</span></a>' : "";
+    return '<li class="repo" style="animation-delay:' + Math.min(i, 8) * 40 + 'ms">' +
+      '<div class="repo__top"><h3>' + esc(r.title) + "</h3>" + (r.isNew ? '<span class="repo__new">New</span>' : "") + "</div>" +
+      '<div class="repo__meta">' + lang + "<span>Updated " + esc(ago(r.pushed)) + "</span>" + stars + "</div>" +
+      "<p>" + esc(r.blurb) + "</p>" +
+      '<div class="repo__links">' + live + '<a class="link" href="' + esc(r.url) + '" target="_blank" rel="noopener">Code <span aria-hidden="true">↗</span></a></div>' +
+      "</li>";
+  }
+
+  function render() {
+    var filtered = state.repos.filter(function (r) { return state.cat === "all" || r.cat === state.cat; });
+    var limit = state.cat === "all" && !state.expanded ? INITIAL_REPOS : filtered.length;
+    var shown = filtered.slice(0, limit);
+    listEl.innerHTML = shown.length ? shown.map(repoCard).join("") : '<li class="repos__empty">Nothing here yet.</li>';
+    var hiddenCount = filtered.length - shown.length;
+    moreBtn.hidden = hiddenCount <= 0;
+    moreBtn.textContent = "Show all " + filtered.length;
+  }
+
+  function renderCounts() {
+    $$("#repoFilters .chip").forEach(function (chip) {
+      var cat = chip.dataset.cat;
+      var n = cat === "all" ? state.repos.length : state.repos.filter(function (r) { return r.cat === cat; }).length;
+      var span = chip.querySelector(".n") || chip.appendChild(document.createElement("span"));
+      span.className = "n";
+      span.textContent = n;
+      chip.hidden = n === 0 && cat !== "all";
     });
+  }
+
+  function renderLangBar() {
+    var counts = {}, total = 0;
+    state.repos.forEach(function (r) { if (r.lang) { counts[r.lang] = (counts[r.lang] || 0) + 1; total++; } });
+    var langs = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+    if (!total) return;
+    var track = langs.map(function (l) {
+      return '<span class="langbar__seg" style="flex-grow:' + counts[l] + ";background:" + (LANG_COLORS[l] || "var(--muted)") + '" title="' + esc(l) + '"></span>';
+    }).join("");
+    var legend = langs.map(function (l) {
+      return '<span><i style="background:' + (LANG_COLORS[l] || "var(--muted)") + '"></i>' + esc(l) + " " + Math.round(counts[l] / total * 100) + "%</span>";
+    }).join("");
+    $("#langBar").innerHTML = '<div class="langbar__track">' + track + '</div><div class="langbar__legend">' + legend + "</div>";
+  }
+
+  function apply(repos, user, note) {
+    state.repos = sortRepos(repos);
+    renderCounts();
+    renderLangBar();
+    render();
+    if (user && typeof user.public_repos === "number") $("#statRepos").textContent = user.public_repos;
+    if (statusEl) statusEl.textContent = note || "";
+  }
+
+  // Filters
+  $("#repoFilters").addEventListener("click", function (e) {
+    var chip = e.target.closest(".chip");
+    if (!chip) return;
+    state.cat = chip.dataset.cat;
+    state.expanded = false;
+    $$("#repoFilters .chip").forEach(function (c) {
+      var on = c === chip;
+      c.classList.toggle("is-on", on);
+      c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    render();
   });
-}
+  moreBtn.addEventListener("click", function () { state.expanded = true; render(); });
 
-/* ============================================================
-   9. HERO AVATAR PHOTO SWITCHER
-   ============================================================ */
-function initHeroAvatarSwitcher() {
-  const switcherDots = document.querySelectorAll('.avatar-photo-switcher .switcher-dot');
-  const avatarImages = document.querySelectorAll('#hero-avatar-frame .avatar-image');
+  function readCache() {
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); } catch (e) { return null; }
+  }
+  function writeCache(data) {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+  }
 
-  if (!switcherDots.length || !avatarImages.length) return;
+  function getJSON(url) {
+    return fetch(url, { headers: { Accept: "application/vnd.github+json" } }).then(function (res) {
+      if (!res.ok) throw new Error("GitHub " + res.status);
+      return res.json();
+    });
+  }
 
-  switcherDots.forEach(dot => {
-    dot.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const targetId = dot.getAttribute('data-target');
-      
-      switcherDots.forEach(d => d.classList.remove('active'));
-      dot.classList.add('active');
+  function loadGitHub() {
+    // Paint immediately from cache or the bundled snapshot, then refresh.
+    var cached = readCache();
+    if (cached && cached.repos) apply(fromApi(cached.repos), cached.user, "Synced " + ago(cached.t) + ".");
+    else apply(fromSnapshot(), null, "");
 
-      avatarImages.forEach(img => {
-        if (img.getAttribute('data-photo') === targetId) {
-          img.classList.add('active');
-        } else {
-          img.classList.remove('active');
-        }
+    if (cached && Date.now() - cached.t < CACHE_TTL) return;
+
+    Promise.all([
+      getJSON("https://api.github.com/users/" + GH_USER + "/repos?per_page=100&sort=pushed"),
+      getJSON("https://api.github.com/users/" + GH_USER)
+    ]).then(function (res) {
+      var slim = res[0].map(function (r) {
+        return {
+          name: r.name, description: r.description, language: r.language, pushed_at: r.pushed_at, homepage: r.homepage,
+          has_pages: r.has_pages, stargazers_count: r.stargazers_count, html_url: r.html_url, fork: r.fork, archived: r.archived
+        };
       });
+      var user = { public_repos: res[1].public_repos };
+      writeCache({ t: Date.now(), repos: slim, user: user });
+      apply(fromApi(slim), user, "Synced just now.");
+    }).catch(function () {
+      if (statusEl && !(cached && cached.repos)) statusEl.textContent = "Showing a saved snapshot.";
     });
-  });
-}
+  }
 
-/* ============================================================
-   10. CLIENT-SIDE INSPECTION DETERRENTS & SECURITY SHIELD
-   ============================================================ */
-function initSecurityShield() {
-  // 1. Right-Click Context Menu Prevention with Cyber Feedback
-  document.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    showToast('🔒 Source Code Protected — Muhammed Hadhi Havath');
-  });
-
-  // 2. Keyboard Shortcuts Deterrent (DevTools & Source view shortcuts)
-  document.addEventListener('keydown', (e) => {
-    // F12 key
-    if (e.key === 'F12' || e.keyCode === 123) {
-      e.preventDefault();
-      showToast('⚠️ Developer Inspection Tools Disabled.');
-      return false;
-    }
-    // Ctrl+Shift+I (Inspect), Ctrl+Shift+J (Console), Ctrl+Shift+C (Inspect Element)
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'i', 'J', 'j', 'C', 'c'].includes(e.key)) {
-      e.preventDefault();
-      showToast('⚠️ Inspection shortcuts disabled.');
-      return false;
-    }
-    // Ctrl+U (View Page Source)
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'U' || e.key === 'u')) {
-      e.preventDefault();
-      showToast('🔒 Direct source viewing disabled.');
-      return false;
-    }
-    // Ctrl+S (Save Page)
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'S' || e.key === 's')) {
-      e.preventDefault();
-      showToast('🔒 Page saving disabled.');
-      return false;
-    }
-  });
-
-  // 3. Image Drag Protection
-  document.addEventListener('dragstart', (e) => {
-    if (e.target && e.target.nodeName === 'IMG') {
-      e.preventDefault();
-      return false;
-    }
-  });
-
-  // 4. Developer Console Cyber Security Banner
-  const bannerTitle = 'color:#10b981; font-size:18px; font-weight:800; text-shadow:0 0 10px rgba(16,185,129,0.5); font-family:monospace;';
-  const bannerWarning = 'color:#f59e0b; font-size:13px; font-weight:bold; font-family:monospace;';
-  const bannerBody = 'color:#94a3b8; font-size:12px; line-height:1.6; font-family:sans-serif;';
-
-  console.log('%c🛡️ HADHI HAVATH // SECURITY AUDITING & CODEBASE SHIELD', bannerTitle);
-  console.log('%c[WARNING] Unauthorized copying, scraping, or redistribution of this software portfolio is prohibited.', bannerWarning);
-  console.log('%cIdentity: Muhammed Hadhi Havath (Hadhi Havath / Havath)\nInquiries & Verification: mrhavath@gmail.com\nTerminal shell emulator and CTF challenges are active in the console section.', bannerBody);
-}
+  if (listEl) loadGitHub();
+})();
