@@ -36,7 +36,6 @@
       try { t = localStorage.getItem('theme'); } catch (e) {}
       if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       d.dataset.theme = t;
-      d.classList.add('js');
     })();
   </script>
 
@@ -44,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Geist:wght@400..600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="preload" as="image" href="assets/img/garden.webp" type="image/webp">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/site.css?v=3">
 
   <script type="application/ld+json">
   {
@@ -137,7 +136,7 @@
     <section class="hero" id="top" data-section="top">
       <div class="wrap hero__grid">
         <div class="hero__copy">
-          <p class="status"><span class="status__dot" aria-hidden="true"></span>Open to full-time roles &amp; contracts</p>
+          <p class="status"><span class="status__dot" aria-hidden="true"></span>Open to work<span class="hide-xs">&nbsp;— full-time &amp; contract</span></p>
 
           <h1 class="hero__name">
             <span class="hero__first">Muhammed</span>
@@ -584,7 +583,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/repos.js" defer></script>
-  <script src="js/main.js" defer></script>
+  <script src="js/repos.js?v=3" defer></script>
+  <script src="js/site.js?v=3" defer></script>
 </body>
 </html>

@@ -79,6 +79,8 @@ em { font-style: normal; }
 .small { font-size: .875rem; }
 .accent { color: var(--accent); }
 .hide-sm { display: none !important; }
+.hide-xs { display: none; }
+@media (min-width: 380px) { .hide-xs { display: inline; } }
 
 .skip {
   position: absolute; left: 12px; top: -60px; z-index: 100;

@@ -1,6 +1,9 @@
 (function () {
   "use strict";
 
+  // Set here, not inline: if this script ever fails to load, content stays visible instead of hidden.
+  document.documentElement.classList.add("js");
+
   var GH_USER = "hadhihavath";
   var EMAIL = "mrhavath@gmail.com";
   var WHATSAPP = "919207659510";
