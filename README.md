@@ -17,7 +17,8 @@ Then open http://localhost:8080.
   Titles, categories and descriptions for each repo live in `js/repos.js`; new repos show up automatically.
   To hide a repo, add its name to `HIDDEN_REPOS`.
 - Colours and type: the variables at the top of `css/site.css`.
-- Résumé: replace `assets/Hadhi_Havath.pdf`.
+- Résumé: edit the content in `tools/build_resume.py`, run `python tools/build_resume.py`
+  (needs `pip install reportlab`), then bump the `?v=` on the résumé links in `index.html`.
 
 ## Deploy
 
